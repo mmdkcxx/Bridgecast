@@ -68,16 +68,13 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
     const p = (): StreamLayerProps => latest.current
     const c = new StreamCapture({
       open: async () => {
-        const stream = await openStream(source, id, p().canvas, p().fps, !!p().audio)
-        if (stream && source === 'desktop') {
-          window.api
-            .slideshowCrop(id)
-            .then((r) => {
-              if (alive) setCrop({ key: `${source}:${id}`, rect: r })
-            })
-            .catch(() => {})
+        // The crop is known before the first frame: taking it first avoids showing an uncropped
+        // frame (a stray scroll bar) that the crop would then jump away from.
+        if (source === 'desktop') {
+          const rect = await window.api.slideshowCrop(id).catch(() => null)
+          if (alive) setCrop({ key: cropKey, rect })
         }
-        return stream
+        return openStream(source, id, p().canvas, p().fps, !!p().audio)
       },
       paused: () => p().paused,
       sound: (stream) => {
