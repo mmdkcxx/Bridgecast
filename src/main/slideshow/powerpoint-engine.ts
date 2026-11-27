@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import type { Canvas } from '../../shared/canvas'
-import { isCropRect } from '../../shared/crop'
+import { isCropRect, type CropRect } from '../../shared/crop'
 import { BridgeClient, BridgeError, type BridgeEvent } from './bridge-protocol'
 import type { EngineError, EnginePosition, EngineSession, SlideShowEngine } from './engine'
 
@@ -59,6 +59,21 @@ export function bridgeExePath(opts: {
   return opts.packaged
     ? path.join(opts.resourcesPath, 'ppt-bridge', 'ppt-bridge.exe')
     : path.join(opts.appPath, 'native', 'ppt-bridge', 'bin', 'Release', 'net48', 'ppt-bridge.exe')
+}
+
+/**
+ * The slide's part of the captured window. macOS sends an object; the Windows helper sends
+ * `[x, y, w, h]`. Anything that is not a valid rect (NaN, a short array, overflow) means no crop.
+ */
+function cropOf(res: Record<string, unknown>): CropRect | undefined {
+  const v = res.crop
+  const rect =
+    Array.isArray(v) && v.length === 4
+      ? { x: v[0], y: v[1], width: v[2], height: v[3] }
+      : typeof v === 'object' && v !== null
+        ? v
+        : null
+  return isCropRect(rect) ? rect : undefined
 }
 
 interface PowerPointEngineOptions {
@@ -303,10 +318,11 @@ export class PowerPointEngine implements SlideShowEngine {
       }
       await live.client.request(cmd, { deckId, ...args }, MOVE_MS)
     }
+    const crop = cropOf(res)
     return {
       deckId,
       windowId,
-      ...(isCropRect(res.crop) ? { crop: res.crop } : {}),
+      ...(crop ? { crop } : {}),
       next: () => call('next', {}),
       prev: () => call('prev', {}),
       goto: (index) => call('goto', { index }),

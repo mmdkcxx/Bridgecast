@@ -18,7 +18,7 @@ export interface EngineError {
 export interface EngineSession {
   deckId: string
   windowId: string
-  /** macOS: the slide inside the captured window (the capture includes the title bar); absent = whole window. */
+  /** The slide inside the captured window (macOS: title bar, Windows: a stray scroll bar); absent = whole window. */
   crop?: CropRect
   next(): Promise<void>
   prev(): Promise<void>

@@ -164,6 +164,33 @@ describe('PowerPointEngine', () => {
     await expect(engine.open('d1', 'f.pptx', canvas)).rejects.toMatchObject({ code: 'protocol' })
   })
 
+  it('takes the crop of the open reply as an array of fractions', async () => {
+    child.reply = openReply({ crop: [0, 0, 0.9911, 1] })
+    const s = await engine.open('d1', 'f.pptx', canvas)
+    expect(s.crop).toEqual({ x: 0, y: 0, width: 0.9911, height: 1 })
+  })
+
+  it('takes the macOS object crop unchanged', async () => {
+    child.reply = openReply({ crop: { x: 0.0156, y: 0.0311, width: 0.9689, height: 0.9689 } })
+    const s = await engine.open('d1', 'f.pptx', canvas)
+    expect(s.crop).toEqual({ x: 0.0156, y: 0.0311, width: 0.9689, height: 0.9689 })
+  })
+
+  it('ignores an overflowing array crop', async () => {
+    child.reply = openReply({ crop: [0, 0, 1.5, 1] })
+    const s = await engine.open('d1', 'f.pptx', canvas)
+    expect(s.crop).toBeUndefined()
+  })
+
+  it('ignores NaN, short arrays and junk crops', async () => {
+    child.reply = openReply({ crop: [NaN, 0, 1, 1] })
+    expect((await engine.open('d1', 'f.pptx', canvas)).crop).toBeUndefined()
+    child.reply = openReply({ crop: [0, 0, 1] })
+    expect((await engine.open('d2', 'f.pptx', canvas)).crop).toBeUndefined()
+    child.reply = openReply({ crop: 'x' })
+    expect((await engine.open('d3', 'f.pptx', canvas)).crop).toBeUndefined()
+  })
+
   it('maps bridge events: position, error, exited', async () => {
     const pos: unknown[] = []
     const errs: unknown[] = []
