@@ -129,6 +129,8 @@ export class PowerPointEngine implements SlideShowEngine {
   /** `pipe`: loopback capture; `fallback`: use setVolume; `none`: no session yet. */
   audioMode: 'pipe' | 'fallback' | 'device' | 'none' = 'none'
   private volume = 1
+  /** Live crop per deck, from the helper's `crop` events (a scroll bar appearing or going away). */
+  private crops = new Map<string, CropRect>()
   private restoredAtStart = false
   /** Why the app cannot control the PowerPoint sound (copy for the operator), or null. */
   audioNote: string | null = null
@@ -263,6 +265,14 @@ export class PowerPointEngine implements SlideShowEngine {
       }
       return
     }
+    if (e.event === 'crop') {
+      const id = e.deckId
+      if (typeof id !== 'string') return
+      const rect = e.crop === undefined ? undefined : cropOf({ crop: e.crop })
+      if (rect) this.crops.set(id, rect)
+      else this.crops.delete(id)
+      return
+    }
     if (e.event === 'error') {
       const err: EngineError = {
         message: typeof e.message === 'string' ? e.message : 'The slide show reported an error.',
@@ -318,6 +328,8 @@ export class PowerPointEngine implements SlideShowEngine {
       await live.client.request(cmd, { deckId, ...args }, MOVE_MS)
     }
     const crop = cropOf(res)
+    if (crop) this.crops.set(deckId, crop)
+    else this.crops.delete(deckId)
     return {
       deckId,
       windowId,
@@ -327,6 +339,11 @@ export class PowerPointEngine implements SlideShowEngine {
       goto: (index) => call('goto', { index }),
       close: () => call('close', {})
     }
+  }
+
+  /** The deck's live crop; the helper updates it as the show's scroll bar appears or goes away. */
+  crop(deckId: string): CropRect | null {
+    return this.crops.get(deckId) ?? null
   }
 
   /** Liveness check; an unanswered ping makes the manager fall back. Resolves at once when nothing runs. */

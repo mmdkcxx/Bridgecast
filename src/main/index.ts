@@ -1448,6 +1448,7 @@ function registerSlideshowIpc(
 ): void {
   appHandle(Invoke.slideshowSourceId, (e, deckId) => {
     assertString(deckId, 'Deck ID')
+    console.log('[slideshow] sourceId', deckId, host.manager.windowId(deckId))
     // Prepare windows never show a slide show; the operator and outputs do.
     if (roleOf(e.sender) === 'prepare') throw new Error(NOT_APP_WINDOW)
     return slideshowSourceId(host.manager.windowId(deckId), (types) =>
@@ -1461,7 +1462,9 @@ function registerSlideshowIpc(
     assertString(deckId, 'Deck ID')
     // Prepare windows never show a slide show; the operator and outputs do.
     if (roleOf(e.sender) === 'prepare') throw new Error(NOT_APP_WINDOW)
-    return host.manager.crop(deckId)
+    const c = host.manager.crop(deckId)
+    console.log('[slideshow] crop', deckId, JSON.stringify(c))
+    return c
   })
   appHandle(Invoke.slideshowNote, () => slideNote)
   appHandle(Invoke.slideshowStatus, () => host.status())

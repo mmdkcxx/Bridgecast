@@ -30,27 +30,24 @@ namespace PptBridge
         [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr parent, EnumChildProc cb, IntPtr lParam);
 
         /// <summary>
-        /// Largest visible child window of <paramref name="parent"/> in screen coordinates, or false.
-        /// A window-mode show draws the slide in such a child; a scroll bar PowerPoint draws inside the
-        /// client area shrinks it, so its rect is what the capture must be cropped to.
+        /// Visible child windows of <paramref name="parent"/> as rects relative to the parent's window
+        /// origin. A window-mode show draws scroll bars as such children (NUIScrollbar / NetUIHWND);
+        /// the slide pane (MDIClient) is a child too, so callers must not assume "largest = slide".
         /// </summary>
-        public static bool LargestChildRect(IntPtr parent, out RECT best)
+        public static RectD[] ChildRects(IntPtr parent)
         {
-            RECT found = default(RECT);
-            bool any = false;
+            RECT origin;
+            if (!GetWindowRect(parent, out origin)) return new RectD[0];
+            var list = new System.Collections.Generic.List<RectD>();
             EnumChildWindows(parent, (h, _) =>
             {
                 RECT r;
                 if (!IsWindowVisible(h) || !GetWindowRect(h, out r)) return true;
-                if (!any || (long)(r.Right - r.Left) * (r.Bottom - r.Top) > (long)(found.Right - found.Left) * (found.Bottom - found.Top))
-                {
-                    found = r;
-                    any = true;
-                }
+                list.Add(new RectD(r.Left - origin.Left, r.Top - origin.Top,
+                    r.Right - r.Left, r.Bottom - r.Top));
                 return true;
             }, IntPtr.Zero);
-            best = found;
-            return any;
+            return list.ToArray();
         }
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]

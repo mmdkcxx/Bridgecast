@@ -137,7 +137,10 @@ export class SlideShowManager {
   /** The slide's part of the captured window, clamped into it; null = the whole window. */
   crop(deckId: string): CropRect | null {
     const e = this.entries.get(deckId)
-    const c = e?.session && !e.closing ? e.session.crop : undefined
+    // The open reply's crop is a snapshot; the engine's is the live one (the scroll bar may come
+    // and go), so prefer it when the engine reports changes.
+    const live = this.engine.crop?.(deckId)
+    const c = e?.session && !e.closing ? (live ?? e.session.crop) : undefined
     if (!c) return null
     const x = Math.max(0, c.x)
     const y = Math.max(0, c.y)

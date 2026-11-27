@@ -37,4 +37,6 @@ export interface SlideShowEngine {
   edit(file: string): Promise<void>
   /** Close everything and stop the engine process; a later `open` starts it again. */
   shutdown(): Promise<void>
+  /** The live crop of a deck's window, when the helper reports changes (the native bridge does). */
+  crop?(deckId: string): CropRect | null
 }

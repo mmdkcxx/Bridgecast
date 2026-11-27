@@ -24,7 +24,16 @@ type BridgeCmd =
 
 /** Events of both helpers; each engine reads the ones it knows. */
 export type BridgeEvent = {
-  event: 'position' | 'error' | 'exited' | 'app' | 'nav' | 'status' | 'crashed' | 'hung'
+  event:
+    | 'position'
+    | 'error'
+    | 'exited'
+    | 'app'
+    | 'nav'
+    | 'status'
+    | 'crashed'
+    | 'hung'
+    | 'crop' // ppt-bridge: the part of the show window that holds the slide changed
 } & Record<string, unknown>
 
 const KNOWN_EVENTS = new Set([
@@ -35,7 +44,8 @@ const KNOWN_EVENTS = new Set([
   'nav',
   'status',
   'crashed',
-  'hung'
+  'hung',
+  'crop'
 ])
 
 export class BridgeError extends Error {

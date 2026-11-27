@@ -358,6 +358,8 @@ namespace PptBridge
                 s.Xpx = xPx; s.Ypx = yPx; s.Wpx = wPx; s.Hpx = hPx;
                 s.WinW = wPx; s.WinH = hPx;
                 ApplyFrame(s, true);
+                // Let PowerPoint process WM_NCCALCSIZE before the show's children are measured.
+                System.Threading.Thread.Sleep(120);
                 ToolWindow(s.Hwnd, behind);
                 Watch(s.Hwnd, true);
                 MeasureSlide(s);
@@ -404,8 +406,8 @@ namespace PptBridge
             if (pipe != null) res["audioPipe"] = pipe;
             if (s.Crop.HasValue)
             {
-                RectD c = s.Crop.Value;
-                res["crop"] = new object[] { c.X / s.WinW, c.Y / s.WinH, c.W / s.WinW, c.H / s.WinH };
+                var e = CropEvent(s);
+                if (e.ContainsKey("crop")) res["crop"] = e["crop"];
             }
             return res;
         }
@@ -453,22 +455,40 @@ namespace PptBridge
         }
 
         /// <summary>
-        /// The slide is drawn in a child window of the show; a scroll bar PowerPoint draws inside the
-        /// client area (or a letterbox) shrinks that child. Stores the child's part of the window
-        /// (fractions) or null when there is nothing to cut.
+        /// PowerPoint draws the show's scroll bars as child windows over the edges of the slide; the
+        /// slide pane itself is a child too (and often larger than the window), so only the bar shapes
+        /// are cut. Stores the remaining part (window-relative pixels) or null when nothing to cut.
         /// </summary>
         static void MeasureSlide(Session s)
         {
-            s.Crop = null;
-            if (!Native.GetWindowRect(s.Hwnd, out var win)) return;
-            Native.RECT view;
-            if (!Native.LargestChildRect(s.Hwnd, out view)) return;
-            double w = win.Right - win.Left, h = win.Bottom - win.Top;
-            if (w <= 0 || h <= 0) return;
-            var slide = new RectD(view.Left - win.Left, view.Top - win.Top,
-                view.Right - view.Left, view.Bottom - view.Top);
-            var content = Geometry.ContentFor(new RectD(0, 0, w, h), slide, 1, ringPx: 8);
-            if (content is RectD c) s.Crop = c;
+            RectD? next = null;
+            if (Native.GetWindowRect(s.Hwnd, out var win))
+            {
+                double w = win.Right - win.Left, h = win.Bottom - win.Top;
+                if (w > 0 && h > 0)
+                    next = Geometry.CutScrollBarInk(new RectD(0, 0, w, h), Native.ChildRects(s.Hwnd));
+            }
+            if (SameCrop(s.Crop, next)) return;
+            s.Crop = next;
+            Io.Event("crop", CropEvent(s));
+        }
+
+        static bool SameCrop(RectD? a, RectD? b)
+        {
+            if (!a.HasValue || !b.HasValue) return a.HasValue == b.HasValue;
+            return a.Value.Equals(b.Value);
+        }
+
+        /// <summary>The crop as fractions of the window (the shape both helpers report), null for none.</summary>
+        static Dictionary<string, object> CropEvent(Session s)
+        {
+            var e = new Dictionary<string, object> { { "deckId", s.DeckId } };
+            if (s.Crop.HasValue && s.WinW > 0 && s.WinH > 0)
+            {
+                RectD c = s.Crop.Value;
+                e["crop"] = new object[] { c.X / s.WinW, c.Y / s.WinH, c.W / s.WinW, c.H / s.WinH };
+            }
+            return e;
         }
 
         static void ToolWindow(IntPtr h, bool behind)

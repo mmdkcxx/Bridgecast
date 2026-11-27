@@ -200,6 +200,17 @@ describe('PowerPointEngine', () => {
     expect((await engine.open('d2', 'f.pptx', canvas)).crop).toBeUndefined()
   })
 
+  it('keeps the crop the helper reports as an event and clears it when removed', async () => {
+    await engine.open('d1', 'f.pptx', canvas)
+    expect(engine.crop('d1')).toBeNull()
+    child.send({ event: 'crop', deckId: 'd1', crop: [0, 0, 0.9911, 1] })
+    expect(engine.crop('d1')).toEqual({ x: 0, y: 0, width: 0.9911, height: 1 })
+    child.send({ event: 'crop', deckId: 'd1', crop: [0, 0, 1.5, 1] })
+    expect(engine.crop('d1')).toBeNull()
+    child.send({ event: 'crop', deckId: 'other', crop: [0, 0, 0.5, 1] })
+    expect(engine.crop('other')).toEqual({ x: 0, y: 0, width: 0.5, height: 1 })
+  })
+
   it('maps bridge events: position, error, exited', async () => {
     const pos: unknown[] = []
     const errs: unknown[] = []

@@ -58,6 +58,10 @@ export class FakeEngine implements SlideShowEngine {
     if (crop) this.crops.set(deckId, crop)
     else this.crops.delete(deckId)
   }
+  /** Like the native bridge: the live crop, which an open's reply does not have to carry. */
+  crop(deckId: string): CropRect | null {
+    return this.crops.get(deckId) ?? null
+  }
   /** Opens resolve only after this many ms. */
   delayReady(ms: number): void {
     this.readyDelay = ms
