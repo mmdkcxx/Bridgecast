@@ -19,9 +19,9 @@ out
 resources/omt/**/*.so
 resources/omt/**/*.dll
 
-# ppt-bridge build output
-native/ppt-bridge/bin/
-native/ppt-bridge/obj/
+# ppt-bridge build output (including the Geometry.Tests sub-project)
+native/ppt-bridge/**/bin/
+native/ppt-bridge/**/obj/
 # web-bridge build output
 native/web-bridge/bin/
 native/web-bridge/obj/

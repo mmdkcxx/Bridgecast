@@ -37,6 +37,31 @@ public class GeometryTests
     [Fact] public void SlideOutsideWindow_ClampsToWindow() =>
         Assert.Null(Geometry.ContentFor(Window, new RectD(0, 0, 2200, 1080), 1));
 
+    // A measured slide (left, top, width+height) inside the client rect: the scroll bar case.
+    [Fact] public void SlideInsideClient_OffsetByClientOrigin() =>
+        Assert.Equal(
+            new RectD(0, 0, 1903, 1080),
+            Geometry.ContentFor(Window, new RectD(0, 0, 1903, 1080), 1));
+
+    [Fact] public void SlideInsideClient_LetterboxBelowFrame() =>
+        Assert.Equal(
+            new RectD(0, 12, 1920, 1068),
+            Geometry.ContentFor(Window, new RectD(0, 12, 1920, 1068), 1));
+
+    [Fact] public void ViewChild_MatchesWindow_ReturnsNull() =>
+        Assert.Null(Geometry.ContentFor(Window, Window, 1));
+
+    [Fact] public void ViewChild_FullHeightButNarrower_IsNotARing() =>
+        Assert.Equal(
+            new RectD(0, 0, 1903, 1080),
+            Geometry.ContentFor(Window, new RectD(0, 0, 1903, 1080), 1, ringPx: 8));
+
+    // Bottom-only ink: a horizontal scroll bar at the bottom, not a symmetric ring.
+    [Fact] public void BottomOnlyCrop_IsKept() =>
+        Assert.Equal(
+            new RectD(0, 0, 1920, 1063),
+            Geometry.ContentFor(Window, new RectD(0, 0, 1920, 1063), 1, ringPx: 8));
+
     // Mirrors Native.WS_FRAME_BITS: WS_CAPTION, WS_SYSMENU, WS_THICKFRAME, WS_VSCROLL|
     // WS_MINIMIZEBOX (same value), WS_HSCROLL, WS_MAXIMIZEBOX (same value), WS_BORDER|WS_DLGFRAME.
     const int FrameBits = 0x00C00000 | 0x00040000 | 0x00080000 | 0x00020000 | 0x00010000 | 0x00100000 | 0x00800000;

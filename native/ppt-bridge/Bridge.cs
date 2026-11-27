@@ -42,10 +42,8 @@ namespace PptBridge
             public int Fails;
             /// <summary>Canvas in pixels: the window we asked for, and the geometry to re-apply.</summary>
             public double WinW, WinH, Xpx, Ypx, Wpx, Hpx;
-            /// <summary>One forced SetWindowPos with SWP_FRAMECHANGED is due.</summary>
-            public bool ResetFrame;
-            /// <summary>Last measured crop (fractions of the window), null = the whole window.</summary>
-            public double? CropX, CropY, CropW, CropH;
+            /// <summary>Last measured crop (window-relative pixels), null = the whole window.</summary>
+            public RectD? Crop;
         }
 
         static readonly Stopwatch Clock = Stopwatch.StartNew();
@@ -86,7 +84,7 @@ namespace PptBridge
                 if (Clock.ElapsedMilliseconds - lastFrame >= 500)
                 {
                     lastFrame = Clock.ElapsedMilliseconds;
-                    Guarded(EnforceFrames);
+                    Guarded(EnforceFrames, "frame");
                 }
                 if (ownsApp && audio != null && audio.Active && MuteLocalWhenCapturing && Clock.ElapsedMilliseconds - lastMute >= 500)
                 {
@@ -359,9 +357,7 @@ namespace PptBridge
                 s.Hwnd = FindShowWindow();
                 s.Xpx = xPx; s.Ypx = yPx; s.Wpx = wPx; s.Hpx = hPx;
                 s.WinW = wPx; s.WinH = hPx;
-                s.ResetFrame = true;
                 ApplyFrame(s, true);
-                s.ResetFrame = false;
                 ToolWindow(s.Hwnd, behind);
                 Watch(s.Hwnd, true);
                 MeasureSlide(s);
@@ -406,8 +402,11 @@ namespace PptBridge
                 { "audio", audioMode }
             };
             if (pipe != null) res["audioPipe"] = pipe;
-            if (s.CropX.HasValue)
-                res["crop"] = new object[] { s.CropX.Value, s.CropY.Value, s.CropW.Value, s.CropH.Value };
+            if (s.Crop.HasValue)
+            {
+                RectD c = s.Crop.Value;
+                res["crop"] = new object[] { c.X / s.WinW, c.Y / s.WinH, c.W / s.WinW, c.H / s.WinH };
+            }
             return res;
         }
 
@@ -421,13 +420,24 @@ namespace PptBridge
             int st = Native.GetWindowLong(s.Hwnd, Native.GWL_STYLE);
             Native.SetWindowLong(s.Hwnd, Native.GWL_STYLE, st & ~Native.WS_FRAME_BITS);
             int ex = Native.GetWindowLong(s.Hwnd, Native.GWL_EXSTYLE);
-            Native.SetWindowLong(s.Hwnd, Native.GWL_EXSTYLE, ex & ~(Native.WS_EX_WINDOWEDGE | Native.WS_EX_CLIENTEDGE));
-            uint flags = Native.SWP_NOZORDER | Native.SWP_NOACTIVATE | Native.SWP_NOREDRAW;
-            if (force) flags |= Native.SWP_FRAMECHANGED;
-            Native.SetWindowPos(s.Hwnd, IntPtr.Zero,
-                (int)Math.Round(s.Xpx), (int)Math.Round(s.Ypx), (int)Math.Round(s.Wpx), (int)Math.Round(s.Hpx), flags);
+            if ((ex & (Native.WS_EX_WINDOWEDGE | Native.WS_EX_CLIENTEDGE)) != 0)
+                Native.SetWindowLong(s.Hwnd, Native.GWL_EXSTYLE, ex & ~(Native.WS_EX_WINDOWEDGE | Native.WS_EX_CLIENTEDGE));
+            // `force` is the open: size the client area to the Canvas. Later rounds only strip the style
+            // again and must not fight an operator who moved or resized the show window.
+            uint flags = Native.SWP_NOZORDER | Native.SWP_NOACTIVATE | Native.SWP_NOREDRAW | Native.SWP_ASYNCWINDOWPOS;
+            int x = 0, y = 0, w = 0, h = 0;
+            if (force)
+            {
+                flags |= Native.SWP_FRAMECHANGED;
+                x = (int)Math.Round(s.Xpx); y = (int)Math.Round(s.Ypx);
+                w = (int)Math.Round(s.Wpx); h = (int)Math.Round(s.Hpx);
+            }
+            else flags |= Native.SWP_NOMOVE | Native.SWP_NOSIZE;
+            Native.SetWindowPos(s.Hwnd, IntPtr.Zero, x, y, w, h, flags);
+            // Never wait for PowerPoint's paint: async placement is fine and RDW_UPDATENOW can block
+            // this thread while PowerPoint is busy with a transition (when it re-adds the frame).
             Native.RedrawWindow(s.Hwnd, IntPtr.Zero, IntPtr.Zero,
-                Native.RDW_INVALIDATE | Native.RDW_UPDATENOW | Native.RDW_ALLCHILDREN);
+                Native.RDW_INVALIDATE | Native.RDW_ALLCHILDREN);
         }
 
         /// <summary>Runs while shows are open: the frame stays stripped and the slide area is re-measured.</summary>
@@ -436,36 +446,29 @@ namespace PptBridge
             foreach (var s in sessions.Values)
             {
                 if (s.Hwnd == IntPtr.Zero || !Native.IsWindow(s.Hwnd)) continue;
-                bool force = s.ResetFrame;
                 int st = Native.GetWindowLong(s.Hwnd, Native.GWL_STYLE);
-                if (force || Geometry.NeedsReframe(st, Native.WS_FRAME_BITS))
-                {
-                    ApplyFrame(s, force);
-                    s.ResetFrame = false;
-                }
+                if (Geometry.NeedsReframe(st, Native.WS_FRAME_BITS)) ApplyFrame(s, false);
                 MeasureSlide(s);
             }
         }
 
         /// <summary>
-        /// The slide is letterboxed inside the client area; the window-mode show may also carry a scroll
-        /// bar there. Stores the part that holds the slide (fractions of the window) or null.
+        /// The slide is drawn in a child window of the show; a scroll bar PowerPoint draws inside the
+        /// client area (or a letterbox) shrinks that child. Stores the child's part of the window
+        /// (fractions) or null when there is nothing to cut.
         /// </summary>
         static void MeasureSlide(Session s)
         {
-            if (!Native.GetClientRect(s.Hwnd, out var rc)) return;
-            double w = rc.Right - rc.Left, h = rc.Bottom - rc.Top;
-            if (w <= 0 || h <= 0 || s.WinW <= 0 || s.WinH <= 0) return;
-            double aspect = s.WinW / s.WinH;
-            double sx, sy, sw, sh;
-            if (w / h > aspect) { sh = h; sw = h * aspect; sx = (w - sw) / 2; sy = 0; }
-            else { sw = w; sh = w / aspect; sx = 0; sy = (h - sh) / 2; }
-            var content = Geometry.ContentFor(new RectD(0, 0, w, h), new RectD(sx, sy, sw, sh), 1);
-            if (content is RectD c)
-            {
-                s.CropX = c.X / w; s.CropY = c.Y / h; s.CropW = c.W / w; s.CropH = c.H / h;
-            }
-            else { s.CropX = s.CropY = s.CropW = s.CropH = null; }
+            s.Crop = null;
+            if (!Native.GetWindowRect(s.Hwnd, out var win)) return;
+            Native.RECT view;
+            if (!Native.LargestChildRect(s.Hwnd, out view)) return;
+            double w = win.Right - win.Left, h = win.Bottom - win.Top;
+            if (w <= 0 || h <= 0) return;
+            var slide = new RectD(view.Left - win.Left, view.Top - win.Top,
+                view.Right - view.Left, view.Bottom - view.Top);
+            var content = Geometry.ContentFor(new RectD(0, 0, w, h), slide, 1, ringPx: 8);
+            if (content is RectD c) s.Crop = c;
         }
 
         static void ToolWindow(IntPtr h, bool behind)
@@ -657,9 +660,9 @@ namespace PptBridge
             catch (Exception e) { Io.Log("shutdown: " + Clean(e)); }
         }
 
-        static void Guarded(Action a)
+        static void Guarded(Action a, string what = "audio")
         {
-            try { a(); } catch (Exception e) { Io.Log("audio: " + Clean(e)); }
+            try { a(); } catch (Exception e) { Io.Log(what + ": " + Clean(e)); }
         }
 
         static void Release(object o)

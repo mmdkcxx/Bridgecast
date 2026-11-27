@@ -4,6 +4,21 @@ import { openStream, type StreamSourceKind } from '../stream'
 import { StreamCapture, type CaptureView } from '../stream-capture'
 import { cropStyle, type CropRect } from '../../../shared/crop'
 
+/** The slide's part of a native capture window; null = the whole window or not known yet. */
+async function fetchCrop(deckId: string): Promise<CropRect | null> {
+  try {
+    return await window.api.slideshowCrop(deckId)
+  } catch (e) {
+    // Prepare windows refuse the call; a session that is not open yet throws too.
+    console.warn('[slideshow] crop unavailable:', e)
+    return null
+  }
+}
+
+/** Main knows the crop only once the session is open: ask again for a moment before giving up. */
+const CROP_RETRIES = 8
+const CROP_RETRY_MS = 250
+
 export interface StreamLayerProps {
   /** What is captured: `tab` = a web deck's page, `desktop` = a native deck's slide show window. */
   source: StreamSourceKind
@@ -68,11 +83,10 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
     const p = (): StreamLayerProps => latest.current
     const c = new StreamCapture({
       open: async () => {
-        // The crop is known before the first frame: taking it first avoids showing an uncropped
-        // frame (a stray scroll bar) that the crop would then jump away from.
+        // One cheap look only: the retry lives in its own effect so it never eats the open budget.
         if (source === 'desktop') {
-          const rect = await window.api.slideshowCrop(id).catch(() => null)
-          if (alive) setCrop({ key: cropKey, rect })
+          const rect = await fetchCrop(id)
+          if (alive && rect) setCrop({ key: `${source}:${id}`, rect })
         }
         return openStream(source, id, p().canvas, p().fps, !!p().audio)
       },
@@ -104,6 +118,26 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
       c.dispose()
       if (attached.current) latest.current.audio?.detachStream(attached.current)
       attached.current = null
+    }
+  }, [source, id])
+
+  // A native window's crop is only known once its session is open; keep asking for a moment.
+  useEffect(() => {
+    if (source !== 'desktop') return
+    let alive = true
+    void (async () => {
+      for (let i = 0; i <= CROP_RETRIES; i++) {
+        const rect = await fetchCrop(id)
+        if (!alive) return
+        if (rect) {
+          setCrop({ key: `${source}:${id}`, rect })
+          return
+        }
+        await new Promise((r) => setTimeout(r, CROP_RETRY_MS))
+      }
+    })()
+    return () => {
+      alive = false
     }
   }, [source, id])
 

@@ -126,6 +126,19 @@ describe('SlideShowManager', () => {
     expect(mgr.crop('a')).toBeNull()
   })
 
+  it('clamps a crop that reaches past the window and drops an unusable one', async () => {
+    engine.setCrop('a', { x: 0.9, y: 0, width: 0.5, height: 1 })
+    await goLive('a')
+    const clamped = mgr.crop('a')!
+    expect(clamped.x).toBeCloseTo(0.9)
+    expect(clamped.y).toBe(0)
+    expect(clamped.width).toBeCloseTo(0.1)
+    expect(clamped.height).toBe(1)
+    engine.setCrop('b', { x: 0, y: 0, width: 0, height: 1 })
+    await goLive('b')
+    expect(mgr.crop('b')).toBeNull()
+  })
+
   it('tells listeners when a session becomes ready', async () => {
     const seen: boolean[] = []
     mgr.onStatus(() => seen.push(mgr.ready('a')))

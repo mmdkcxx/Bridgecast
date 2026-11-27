@@ -37,6 +37,8 @@ jobs:
       - run: npm ci
       - name: PowerPoint slide show helper
         run: dotnet build native/ppt-bridge/PptBridge.csproj -c Release --nologo
+      - name: PowerPoint slide show geometry tests
+        run: dotnet test native/ppt-bridge/Geometry.Tests/Geometry.Tests.csproj -c Release --nologo
       - name: WebView2 page helper
         run: dotnet build native/web-bridge/WebBridge.csproj -c Release --nologo
       - name: 'OMT libraries (not in the repo: OMT output is unavailable in this build)'

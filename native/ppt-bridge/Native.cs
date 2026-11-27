@@ -15,7 +15,7 @@ namespace PptBridge
         // Caption, border, sizing frame, system menu buttons and scroll bars of a window-mode show.
         public const int WS_FRAME_BITS = 0x00C00000 | 0x00040000 | 0x00080000 | 0x00020000 | 0x00010000 | 0x00200000 | 0x00100000 | 0x00800000;
         public const uint SWP_NOSIZE = 0x0001, SWP_NOMOVE = 0x0002, SWP_NOZORDER = 0x0004,
-            SWP_NOACTIVATE = 0x0010, SWP_FRAMECHANGED = 0x0020, SWP_NOREDRAW = 0x0008;
+            SWP_NOACTIVATE = 0x0010, SWP_FRAMECHANGED = 0x0020, SWP_NOREDRAW = 0x0008, SWP_ASYNCWINDOWPOS = 0x4000;
         public static readonly IntPtr HWND_BOTTOM = new IntPtr(1);
         public const uint RDW_INVALIDATE = 0x0001, RDW_UPDATENOW = 0x0100, RDW_ALLCHILDREN = 0x0080;
 
@@ -23,7 +23,35 @@ namespace PptBridge
         public struct RECT { public int Left, Top, Right, Bottom; }
 
         [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT r);
+        [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
         [DllImport("user32.dll")] public static extern bool RedrawWindow(IntPtr h, IntPtr update, IntPtr region, uint flags);
+
+        public delegate bool EnumChildProc(IntPtr h, IntPtr lParam);
+        [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr parent, EnumChildProc cb, IntPtr lParam);
+
+        /// <summary>
+        /// Largest visible child window of <paramref name="parent"/> in screen coordinates, or false.
+        /// A window-mode show draws the slide in such a child; a scroll bar PowerPoint draws inside the
+        /// client area shrinks it, so its rect is what the capture must be cropped to.
+        /// </summary>
+        public static bool LargestChildRect(IntPtr parent, out RECT best)
+        {
+            RECT found = default(RECT);
+            bool any = false;
+            EnumChildWindows(parent, (h, _) =>
+            {
+                RECT r;
+                if (!IsWindowVisible(h) || !GetWindowRect(h, out r)) return true;
+                if (!any || (long)(r.Right - r.Left) * (r.Bottom - r.Top) > (long)(found.Right - found.Left) * (found.Bottom - found.Top))
+                {
+                    found = r;
+                    any = true;
+                }
+                return true;
+            }, IntPtr.Zero);
+            best = found;
+            return any;
+        }
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         public static extern bool DeleteFileW(string file);

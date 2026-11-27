@@ -15,6 +15,9 @@ hidden slide, Prev, kill `POWERPNT.EXE` while live).
 scripts/build-ppt-bridge.sh        # or: npm run build:bridge
 # = dotnet build native/ppt-bridge/PptBridge.csproj -c Release
 # output: native/ppt-bridge/bin/Release/net48/ppt-bridge.exe (+ .exe.config)
+
+# the frame/crop geometry has no Win32 in it and is unit tested on any OS:
+dotnet test native/ppt-bridge/Geometry.Tests/Geometry.Tests.csproj
 ```
 
 Works on Linux/macOS/Windows with the .NET SDK (reference assemblies come from the NuGet package
@@ -92,13 +95,13 @@ Canvas. A window-mode show may put the frame back (after `Run`, on a resize, on 
 once a second `EnforceFrames` reads the style and re-applies the frame only when one of those bits
 came back; it never moves the window otherwise.
 
-The same tick re-measures the client area (`MeasureSlide`): the slide is letterboxed inside it, and a
-scroll bar that PowerPoint draws itself can still shrink it. `Geometry.ContentFor` returns that inner
-rect only when it differs from the client area by more than 1 px, and the reply reports it as `crop`.
-The app applies it exactly like the macOS title-bar crop (`slideshow:crop` + `cropStyle`), so a
-full-frame window never gets a crop.
-
-Test the frame geometry without Windows: `dotnet test native/ppt-bridge/Geometry.Tests/Geometry.Tests.csproj`.
+The same tick re-measures the show (`MeasureSlide`): a window-mode show draws the slide in its largest
+visible child window, and a scroll bar PowerPoint draws inside the client area (or a letterbox)
+shrinks that child. The child's rect relative to the window is the crop; the reply reports it as
+`crop` only when it differs by more than 1 px, and the symmetric-ring guard keeps a letterbox that is
+part of the slide area from being cut. The app applies it exactly like the macOS title-bar crop
+(`slideshow:crop` + `cropStyle`), so a full-frame window never gets a crop. A failed measurement
+means "no crop", never the last one.
 
 ## PowerPoint ownership
 

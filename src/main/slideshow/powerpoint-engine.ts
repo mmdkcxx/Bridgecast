@@ -67,13 +67,12 @@ export function bridgeExePath(opts: {
  */
 function cropOf(res: Record<string, unknown>): CropRect | undefined {
   const v = res.crop
-  const rect =
-    Array.isArray(v) && v.length === 4
-      ? { x: v[0], y: v[1], width: v[2], height: v[3] }
-      : typeof v === 'object' && v !== null
-        ? v
-        : null
-  return isCropRect(rect) ? rect : undefined
+  if (Array.isArray(v)) {
+    if (v.length !== 4) return undefined
+    const rect = { x: v[0], y: v[1], width: v[2], height: v[3] }
+    return isCropRect(rect) ? rect : undefined
+  }
+  return isCropRect(v) ? v : undefined
 }
 
 interface PowerPointEngineOptions {

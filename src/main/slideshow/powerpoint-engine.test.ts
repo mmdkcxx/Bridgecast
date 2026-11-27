@@ -187,8 +187,17 @@ describe('PowerPointEngine', () => {
     expect((await engine.open('d1', 'f.pptx', canvas)).crop).toBeUndefined()
     child.reply = openReply({ crop: [0, 0, 1] })
     expect((await engine.open('d2', 'f.pptx', canvas)).crop).toBeUndefined()
-    child.reply = openReply({ crop: 'x' })
+    child.reply = openReply({ crop: [] })
     expect((await engine.open('d3', 'f.pptx', canvas)).crop).toBeUndefined()
+    child.reply = openReply({ crop: 'x' })
+    expect((await engine.open('d4', 'f.pptx', canvas)).crop).toBeUndefined()
+  })
+
+  it('rejects an object crop with a bad field or an edge outside the window', async () => {
+    child.reply = openReply({ crop: { x: 0, y: 0, width: 1, height: 5 } })
+    expect((await engine.open('d1', 'f.pptx', canvas)).crop).toBeUndefined()
+    child.reply = openReply({ crop: { x: -0.1, y: 0, width: 0.5, height: 1 } })
+    expect((await engine.open('d2', 'f.pptx', canvas)).crop).toBeUndefined()
   })
 
   it('maps bridge events: position, error, exited', async () => {
