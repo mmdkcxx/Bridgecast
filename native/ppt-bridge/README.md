@@ -29,7 +29,7 @@ diagnostics only. Parser: `src/main/slideshow/bridge-protocol.ts`; engine:
 
 | Request | Arguments | Reply (besides `id`, `ok`) |
 | --- | --- | --- |
-| `open` | `deckId`, `file`, `width`, `height` (px), `dpi` (96), `x`, `y` (px), `behind` (true) | `windowId` (HWND, decimal), `slides`, `audio` (`pipe`/`fallback`), `audioPipe` |
+| `open` | `deckId`, `file`, `width`, `height` (px), `dpi` (96), `x`, `y` (px), `behind` (true) | `windowId` (HWND, decimal), `slides`, `audio` (`pipe`/`fallback`/`device`), `audioPipe`, `crop` (optional `[x,y,w,h]`, fractions of the window; only when an edge has to be cut) |
 | `next` / `prev` | `deckId` | none; position is reported as an event |
 | `goto` | `deckId`, `index` (0-based) | none |
 | `close` | `deckId` | none |
@@ -83,6 +83,22 @@ running as still images meanwhile. The `app` event (pid, owned) is informational
    activation) is set, the window goes to the bottom of the Z order (`behind`; the spike decides whether
    it should be off screen instead via `x`/`y`), and the focus goes back to the previous foreground window.
 5. Next on the last click of the last shown slide is a no-op (it would end the show).
+
+## Frame and scroll bar
+
+`ApplyFrame` strips `WS_CAPTION | WS_SYSMENU | WS_HSCROLL | WS_VSCROLL | WS_THICKFRAME |
+WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_BORDER | WS_DLGFRAME` and sets the client area to exactly the
+Canvas. A window-mode show may put the frame back (after `Run`, on a resize, on a slide change), so
+once a second `EnforceFrames` reads the style and re-applies the frame only when one of those bits
+came back; it never moves the window otherwise.
+
+The same tick re-measures the client area (`MeasureSlide`): the slide is letterboxed inside it, and a
+scroll bar that PowerPoint draws itself can still shrink it. `Geometry.ContentFor` returns that inner
+rect only when it differs from the client area by more than 1 px, and the reply reports it as `crop`.
+The app applies it exactly like the macOS title-bar crop (`slideshow:crop` + `cropStyle`), so a
+full-frame window never gets a crop.
+
+Test the frame geometry without Windows: `dotnet test native/ppt-bridge/Geometry.Tests/Geometry.Tests.csproj`.
 
 ## PowerPoint ownership
 
