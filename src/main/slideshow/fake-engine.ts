@@ -1,5 +1,6 @@
 import type { Canvas } from '../../shared/canvas'
 import type { DeckMeta } from '../../shared/types'
+import type { CropRect } from '../../shared/crop'
 import type { EngineError, EnginePosition, EngineSession, SlideShowEngine } from './engine'
 
 const never = (): Promise<never> => new Promise(() => {})
@@ -14,6 +15,7 @@ export class FakeEngine implements SlideShowEngine {
   private readyDelay = 0
   private shutdownHangs = false
   private clicksOverride = new Map<string, number[]>()
+  private crops = new Map<string, CropRect>()
   private live = new Set<string>()
   /** Highest number of sessions open at the same time. */
   maxOpen = 0
@@ -50,6 +52,11 @@ export class FakeEngine implements SlideShowEngine {
   /** The engine reports an error. */
   emitError(deckId: string | undefined, message: string): void {
     for (const cb of this.errCbs) cb({ deckId, message })
+  }
+  /** The crop an open of this deck reports (null = the whole window). */
+  setCrop(deckId: string, crop: CropRect | null): void {
+    if (crop) this.crops.set(deckId, crop)
+    else this.crops.delete(deckId)
   }
   /** Opens resolve only after this many ms. */
   delayReady(ms: number): void {
@@ -110,9 +117,11 @@ export class FakeEngine implements SlideShowEngine {
       if (this.hung) return never()
       if (this.crashed || !this.live.has(deckId)) throw new Error('session closed')
     }
+    const crop = this.crops.get(deckId)
     return {
       deckId,
       windowId: fakeWindowId(deckId),
+      ...(crop ? { crop } : {}),
       next: async () => {
         await guard(`next:${deckId}`)
         if (step < clicks(index)) step++

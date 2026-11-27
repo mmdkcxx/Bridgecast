@@ -1,5 +1,5 @@
 import type { Canvas } from '../../shared/canvas'
-import type { CropRect } from '../../shared/crop'
+import { isCropRect, type CropRect } from '../../shared/crop'
 import { playbackOf } from '../../shared/playback'
 import type { ProgramState } from '../../shared/program'
 import type { DeckMeta } from '../../shared/types'
@@ -134,10 +134,15 @@ export class SlideShowManager {
     return e?.session && !e.closing ? e.session.windowId : null
   }
 
-  /** The slide's part of the captured window (macOS), null = the whole window. */
+  /** The slide's part of the captured window, clamped into it; null = the whole window. */
   crop(deckId: string): CropRect | null {
     const e = this.entries.get(deckId)
-    return e?.session && !e.closing ? (e.session.crop ?? null) : null
+    const c = e?.session && !e.closing ? e.session.crop : undefined
+    if (!c) return null
+    const x = Math.max(0, c.x)
+    const y = Math.max(0, c.y)
+    const r = { x, y, width: Math.min(1 - x, c.width), height: Math.min(1 - y, c.height) }
+    return isCropRect(r) ? r : null
   }
 
   /** Opens the deck's working copy for editing in a normal window. */

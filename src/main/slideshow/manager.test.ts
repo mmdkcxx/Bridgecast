@@ -117,6 +117,15 @@ describe('SlideShowManager', () => {
     expect(mgr.ready('a')).toBe(false)
   })
 
+  it('reports the session crop and null without a session', async () => {
+    engine.setCrop('a', { x: 0, y: 0, width: 0.9911, height: 1 })
+    await goLive('a')
+    expect(mgr.crop('a')).toEqual({ x: 0, y: 0, width: 0.9911, height: 1 })
+    app.dispatch({ type: 'selectDeck', deckId: 'b' })
+    await flush()
+    expect(mgr.crop('a')).toBeNull()
+  })
+
   it('tells listeners when a session becomes ready', async () => {
     const seen: boolean[] = []
     mgr.onStatus(() => seen.push(mgr.ready('a')))
