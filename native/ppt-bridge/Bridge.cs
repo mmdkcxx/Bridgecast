@@ -40,6 +40,12 @@ namespace PptBridge
             public bool[] Hidden;
             public string Last = "";
             public int Fails;
+            /// <summary>Canvas in pixels: the window we asked for, and the geometry to re-apply.</summary>
+            public double WinW, WinH, Xpx, Ypx, Wpx, Hpx;
+            /// <summary>One forced SetWindowPos with SWP_FRAMECHANGED is due.</summary>
+            public bool ResetFrame;
+            /// <summary>Last measured crop (fractions of the window), null = the whole window.</summary>
+            public double? CropX, CropY, CropW, CropH;
         }
 
         static readonly Stopwatch Clock = Stopwatch.StartNew();
@@ -63,7 +69,7 @@ namespace PptBridge
         {
             var reader = new Thread(ReadLoop) { IsBackground = true, Name = "stdin" };
             reader.Start();
-            long lastPoll = 0, lastMute = 0;
+            long lastPoll = 0, lastMute = 0, lastFrame = 0;
             while (true)
             {
                 Req r;
@@ -76,6 +82,11 @@ namespace PptBridge
                 {
                     lastPoll = Clock.ElapsedMilliseconds;
                     Poll();
+                }
+                if (Clock.ElapsedMilliseconds - lastFrame >= 500)
+                {
+                    lastFrame = Clock.ElapsedMilliseconds;
+                    Guarded(EnforceFrames);
                 }
                 if (ownsApp && audio != null && audio.Active && MuteLocalWhenCapturing && Clock.ElapsedMilliseconds - lastMute >= 500)
                 {
@@ -346,9 +357,14 @@ namespace PptBridge
                 }
 
                 s.Hwnd = FindShowWindow();
-                StripFrame(s.Hwnd, xPx, yPx, wPx, hPx);
+                s.Xpx = xPx; s.Ypx = yPx; s.Wpx = wPx; s.Hpx = hPx;
+                s.WinW = wPx; s.WinH = hPx;
+                s.ResetFrame = true;
+                ApplyFrame(s, true);
+                s.ResetFrame = false;
                 ToolWindow(s.Hwnd, behind);
                 Watch(s.Hwnd, true);
+                MeasureSlide(s);
                 if (prevFg != IntPtr.Zero) Native.SetForegroundWindow(prevFg); // focus back to the operator window
             }
             catch
@@ -390,22 +406,66 @@ namespace PptBridge
                 { "audio", audioMode }
             };
             if (pipe != null) res["audioPipe"] = pipe;
+            if (s.CropX.HasValue)
+                res["crop"] = new object[] { s.CropX.Value, s.CropY.Value, s.CropW.Value, s.CropH.Value };
             return res;
         }
 
-        /// <summary>Tool window: no taskbar button, no Alt+Tab, never takes focus. Optionally at the back.</summary>
         /// <summary>
         /// A window-mode show has a title bar, a border and a scroll bar; the capture must see only the slide.
-        /// Strips them and sets the client area to exactly the Canvas (pixels).
+        /// Strips them and sets the client area to exactly the Canvas (pixels). PowerPoint may put the
+        /// frame back (on Run, on a resize, on a slide change); <see cref="EnforceFrames"/> re-applies it.
         /// </summary>
-        static void StripFrame(IntPtr h, double xPx, double yPx, double wPx, double hPx)
+        static void ApplyFrame(Session s, bool force)
         {
-            int st = Native.GetWindowLong(h, Native.GWL_STYLE);
-            Native.SetWindowLong(h, Native.GWL_STYLE, st & ~Native.WS_FRAME_BITS);
-            int ex = Native.GetWindowLong(h, Native.GWL_EXSTYLE);
-            Native.SetWindowLong(h, Native.GWL_EXSTYLE, ex & ~(Native.WS_EX_WINDOWEDGE | Native.WS_EX_CLIENTEDGE));
-            Native.SetWindowPos(h, IntPtr.Zero, (int)Math.Round(xPx), (int)Math.Round(yPx), (int)Math.Round(wPx), (int)Math.Round(hPx),
-                Native.SWP_NOZORDER | Native.SWP_NOACTIVATE | Native.SWP_FRAMECHANGED);
+            int st = Native.GetWindowLong(s.Hwnd, Native.GWL_STYLE);
+            Native.SetWindowLong(s.Hwnd, Native.GWL_STYLE, st & ~Native.WS_FRAME_BITS);
+            int ex = Native.GetWindowLong(s.Hwnd, Native.GWL_EXSTYLE);
+            Native.SetWindowLong(s.Hwnd, Native.GWL_EXSTYLE, ex & ~(Native.WS_EX_WINDOWEDGE | Native.WS_EX_CLIENTEDGE));
+            uint flags = Native.SWP_NOZORDER | Native.SWP_NOACTIVATE | Native.SWP_NOREDRAW;
+            if (force) flags |= Native.SWP_FRAMECHANGED;
+            Native.SetWindowPos(s.Hwnd, IntPtr.Zero,
+                (int)Math.Round(s.Xpx), (int)Math.Round(s.Ypx), (int)Math.Round(s.Wpx), (int)Math.Round(s.Hpx), flags);
+            Native.RedrawWindow(s.Hwnd, IntPtr.Zero, IntPtr.Zero,
+                Native.RDW_INVALIDATE | Native.RDW_UPDATENOW | Native.RDW_ALLCHILDREN);
+        }
+
+        /// <summary>Runs while shows are open: the frame stays stripped and the slide area is re-measured.</summary>
+        void EnforceFrames()
+        {
+            foreach (var s in sessions.Values)
+            {
+                if (s.Hwnd == IntPtr.Zero || !Native.IsWindow(s.Hwnd)) continue;
+                bool force = s.ResetFrame;
+                int st = Native.GetWindowLong(s.Hwnd, Native.GWL_STYLE);
+                if (force || Geometry.NeedsReframe(st, Native.WS_FRAME_BITS))
+                {
+                    ApplyFrame(s, force);
+                    s.ResetFrame = false;
+                }
+                MeasureSlide(s);
+            }
+        }
+
+        /// <summary>
+        /// The slide is letterboxed inside the client area; the window-mode show may also carry a scroll
+        /// bar there. Stores the part that holds the slide (fractions of the window) or null.
+        /// </summary>
+        static void MeasureSlide(Session s)
+        {
+            if (!Native.GetClientRect(s.Hwnd, out var rc)) return;
+            double w = rc.Right - rc.Left, h = rc.Bottom - rc.Top;
+            if (w <= 0 || h <= 0 || s.WinW <= 0 || s.WinH <= 0) return;
+            double aspect = s.WinW / s.WinH;
+            double sx, sy, sw, sh;
+            if (w / h > aspect) { sh = h; sw = h * aspect; sx = (w - sw) / 2; sy = 0; }
+            else { sw = w; sh = w / aspect; sx = 0; sy = (h - sh) / 2; }
+            var content = Geometry.ContentFor(new RectD(0, 0, w, h), new RectD(sx, sy, sw, sh), 1);
+            if (content is RectD c)
+            {
+                s.CropX = c.X / w; s.CropY = c.Y / h; s.CropW = c.W / w; s.CropH = c.H / h;
+            }
+            else { s.CropX = s.CropY = s.CropW = s.CropH = null; }
         }
 
         static void ToolWindow(IntPtr h, bool behind)
