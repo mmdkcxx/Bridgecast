@@ -44,6 +44,8 @@ namespace PptBridge
             public double WinW, WinH, Xpx, Ypx, Wpx, Hpx;
             /// <summary>Last measured crop (window-relative pixels), null = the whole window.</summary>
             public RectD? Crop;
+            /// <summary>PrintWindow frames for the app's renderer, null when the grab is not available.</summary>
+            public FrameServer Frames;
         }
 
         static readonly Stopwatch Clock = Stopwatch.StartNew();
@@ -409,7 +411,33 @@ namespace PptBridge
                 var e = CropEvent(s);
                 if (e.ContainsKey("crop")) res["crop"] = e["crop"];
             }
+            // Frames for the renderer: a PrintWindow capture has no mouse pointer in it, which a
+            // Chromium desktop capture always has. Started only once one grab proved it works, and
+            // simply left out when it does not (the app then keeps its desktop capture).
+            int frameFps = (int)Io.Num(a, "frameFps", 15);
+            if (frameFps < 1) frameFps = 1;
+            if (frameFps > 30) frameFps = 30;
+            s.Frames = StartFrames(s.Hwnd, frameFps);
+            if (s.Frames != null) res["frames"] = s.Frames.StreamUrl;
             return res;
+        }
+
+        /// <summary>Starts the frame endpoint for a window, or null when it cannot serve frames.</summary>
+        static FrameServer StartFrames(IntPtr hwnd, int fps)
+        {
+            FrameServer server = null;
+            try
+            {
+                server = FrameServer.Start(hwnd, fps);
+                if (server != null) Io.Log("frames: serving " + server.StreamUrl + " at " + fps + " fps");
+            }
+            catch (Exception e)
+            {
+                Io.Log("frames: start failed: " + e.Message);
+                try { server?.Dispose(); } catch { }
+                return null;
+            }
+            return server;
         }
 
         /// <summary>
@@ -567,6 +595,8 @@ namespace PptBridge
             Session s;
             if (!sessions.TryGetValue(deckId, out s)) return;
             sessions.Remove(deckId);
+            // Stop serving frames first: a client still reading the socket must not hold the window.
+            if (s.Frames != null) { try { s.Frames.Dispose(); } catch (Exception e) { Io.Log("frames: stop: " + Clean(e)); } s.Frames = null; }
             if (s.Hwnd != IntPtr.Zero) Watch(s.Hwnd, false);
             try { Alerts<object>(() => { s.Win.View.Exit(); return null; }); } catch (Exception e) { if (!quiet) Io.Log("exit: " + Clean(e)); }
             try { Alerts<object>(() => { s.Pres.Close(); return null; }); } catch (Exception e) { if (!quiet) Io.Log("close: " + Clean(e)); }
@@ -656,8 +686,20 @@ namespace PptBridge
         void AppDied()
         {
             Io.Event("exited", null);
+            StopAllFrames();
             try { audio?.Dispose(); } catch { }
             Environment.Exit(2);
+        }
+
+        /// <summary>Stops every frame endpoint (shutdown, or PowerPoint died under us).</summary>
+        void StopAllFrames()
+        {
+            foreach (var s in sessions.Values)
+            {
+                if (s.Frames == null) continue;
+                try { s.Frames.Dispose(); } catch { }
+                s.Frames = null;
+            }
         }
 
         void Shutdown()
