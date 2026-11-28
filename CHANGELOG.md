@@ -12,6 +12,11 @@ Versions restart at 0.x because the app is in development.
 
 - macOS: when Microsoft PowerPoint is installed, Bridgecast uses it first to turn an imported PowerPoint file into a PDF, so fonts and layout match what the speaker made. Keynote and then LibreOffice are still used when PowerPoint is missing or fails. The first import asks for permission to control PowerPoint (System Settings > Privacy & Security > Automation), and PowerPoint asks once to grant access to its working folder (Library/Application Support/bridgecast/PowerPoint export): choose Select…, then Grant Access. It is still a Vector deck without animations. Not verified on a real Mac yet.
 
+### Fixed
+
+- Windows: the mouse pointer no longer appears in a Native PowerPoint slide show on the outputs or in the preview. The bridge now paints the show window into a bitmap itself (`PrintWindow`) and streams those frames to the app, instead of letting Chromium capture the screen; a pointer is never part of a window's own painting. This also keeps working when the pointer rests on the slide. macOS is unchanged and still captures the screen.
+- Windows: the scroll bar PowerPoint draws along the right edge of a Native slide show window is cut from the output, also when PowerPoint puts it back as the deck plays or the window is resized.
+
 ## [0.2.3] - 2026-11-27
 
 ### Fixed

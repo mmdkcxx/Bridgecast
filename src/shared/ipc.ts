@@ -91,6 +91,7 @@ export const Invoke = {
   webCaptureWarnings: 'web:captureWarnings',
   slideshowSourceId: 'slideshow:sourceId',
   slideshowCrop: 'slideshow:crop',
+  slideshowFrames: 'slideshow:frames',
   slideshowNote: 'slideshow:note',
   slideshowStatus: 'slideshow:status',
   deckEdit: 'deck:edit',
@@ -375,6 +376,8 @@ export interface InvokeMap {
   'slideshow:sourceId': { args: [deckId: string]; result: string }
   /** Slide's part of the deck's slide show window, as fractions of the window; null = whole window. */
   'slideshow:crop': { args: [deckId: string]; result: CropRect | null }
+  /** PrintWindow frame stream of the deck's window (no mouse pointer); null = capture it instead. */
+  'slideshow:frames': { args: [deckId: string]; result: string | null }
   /** The calling window received the first captured frame of the deck's slide show. */
   'slideshow:frame': { args: [deckId: string]; result: void }
   /** Why the app cannot control PowerPoint's sound (operator copy), or null. */
@@ -573,6 +576,8 @@ export interface Api {
   slideshowSourceId(deckId: string): Promise<string>
   /** Crop of a native deck's capture (see `slideshow:crop`). */
   slideshowCrop(deckId: string): Promise<CropRect | null>
+  /** PrintWindow frame stream of a native deck (no mouse pointer), or null (see `slideshow:frames`). */
+  slideshowFrames(deckId: string): Promise<string | null>
   /** Ready gate: report the first frame of a slide show's capture. */
   /**
    * HDMI or OMT output window: asks main for a MessagePort with PowerPoint's sound; the

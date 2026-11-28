@@ -498,6 +498,41 @@ describe('PowerPointEngine', () => {
       expect(engine.audioPipe).toBe('\\\\.\\pipe\\pptshare-audio-42')
     })
 
+    it('keeps the frame stream url the open reply reports', async () => {
+      child.reply = openReply({ frames: 'http://127.0.0.1:60181/stream?t=abc123' })
+      await engine.open('d1', 'f.pptx', canvas)
+      expect(engine.frameUrl('d1')).toBe('http://127.0.0.1:60181/stream?t=abc123')
+    })
+
+    it('has no frame stream when the reply omits it (the grab was not available)', async () => {
+      child.reply = openReply({})
+      await engine.open('d1', 'f.pptx', canvas)
+      expect(engine.frameUrl('d1')).toBeNull()
+    })
+
+    it('refuses a frame stream that is not a loopback http url', async () => {
+      for (const bad of [
+        'http://10.0.0.5:60181/stream?t=abc',
+        'https://127.0.0.1:60181/stream?t=abc',
+        'file:///c:/x.jpg',
+        'http://127.0.0.1/stream',
+        42,
+        null
+      ]) {
+        child.reply = openReply({ frames: bad })
+        await engine.open('d1', 'f.pptx', canvas)
+        expect(engine.frameUrl('d1')).toBeNull()
+      }
+    })
+
+    it('drops the frame stream when the session closes', async () => {
+      child.reply = openReply({ frames: 'http://127.0.0.1:60181/stream?t=abc' })
+      const session = await engine.open('d1', 'f.pptx', canvas)
+      expect(engine.frameUrl('d1')).not.toBeNull()
+      await session.close()
+      expect(engine.frameUrl('d1')).toBeNull()
+    })
+
     it('fallback audio applies the remembered level through setVolume', async () => {
       await engine.setVolume(0.4) // helper not running: remembered
       child.reply = openReply({ audio: 'fallback' })

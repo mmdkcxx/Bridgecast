@@ -4,9 +4,11 @@
     <meta charset="UTF-8" />
     <title>Bridgecast</title>
     <!-- https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP -->
+    <!-- `img-src` allows the slide show helper's loopback frame stream (http://127.0.0.1:<port>),
+         which is how a native slide is shown without the mouse pointer in the picture. -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: slide:; media-src 'self' slide: blob:; connect-src 'self' slide:; font-src 'self'; object-src 'none'; base-uri 'none'"
+      content="default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: slide: http://127.0.0.1:*; media-src 'self' slide: blob:; connect-src 'self' slide:; font-src 'self'; object-src 'none'; base-uri 'none'"
     />
   </head>
 

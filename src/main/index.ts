@@ -1454,7 +1454,8 @@ function registerSlideshowIpc(
     return slideshowSourceId(host.manager.windowId(deckId), (types) =>
       desktopCapturer.getSources({ types, thumbnailSize: { width: 0, height: 0 } })
     ).then((id) => {
-      if (process.platform === 'darwin') displayRoute.remember(e.sender.id, id)
+      // Both the macOS getDisplayMedia route and the Windows one need the remembered source.
+      if (process.platform === 'darwin' || process.platform === 'win32') displayRoute.remember(e.sender.id, id)
       return id
     })
   })
@@ -1462,9 +1463,14 @@ function registerSlideshowIpc(
     assertString(deckId, 'Deck ID')
     // Prepare windows never show a slide show; the operator and outputs do.
     if (roleOf(e.sender) === 'prepare') throw new Error(NOT_APP_WINDOW)
-    const c = host.manager.crop(deckId)
-    console.log('[slideshow] crop', deckId, JSON.stringify(c))
-    return c
+    return host.manager.crop(deckId)
+  })
+  appHandle(Invoke.slideshowFrames, (e, deckId) => {
+    assertString(deckId, 'Deck ID')
+    if (roleOf(e.sender) === 'prepare') throw new Error(NOT_APP_WINDOW)
+    // The helper's PrintWindow stream: the picture has no mouse pointer in it, unlike a
+    // Chromium desktop capture. Null when the helper could not serve frames for this deck.
+    return host.manager.frames(deckId)
   })
   appHandle(Invoke.slideshowNote, () => slideNote)
   appHandle(Invoke.slideshowStatus, () => host.status())

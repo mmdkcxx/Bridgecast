@@ -134,6 +134,7 @@ const api: Api = {
   onWebCaptureWarnings: (cb) => subscribe(Broadcast.webCaptureWarnings, cb),
   slideshowSourceId: (deckId) => invoke(Invoke.slideshowSourceId, deckId),
   slideshowCrop: (deckId) => invoke(Invoke.slideshowCrop, deckId),
+  slideshowFrames: (deckId) => invoke(Invoke.slideshowFrames, deckId),
   requestSlideshowAudioPort: () => ipcRenderer.send(Send.slideshowAudioPortRequest),
   slideshowNote: () => invoke(Invoke.slideshowNote),
   onSlideshowNote: (cb) => subscribe(Broadcast.slideshowNote, cb),

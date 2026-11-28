@@ -4,10 +4,11 @@
 `docs/superpowers/specs/2026-10-27-native-slideshow-design.md`, section 2). C#, .NET Framework 4.8
 (present on Windows 10/11), PowerPoint through late-bound COM (`dynamic`), no PIA needed.
 
-**Status: compiled on Linux only. It has NOT been run on Windows or against PowerPoint.** Every
-behaviour below is written from the PowerPoint object model docs and the spike notes and still has to
-be checked on a Windows device (`sample-anim.pptx`: steps, After Previous, trigger, Morph, video,
-hidden slide, Prev, kill `POWERPNT.EXE` while live).
+**Status: run on Windows 11 with PowerPoint 16 and a real deck** for the window geometry, the scroll bar
+crop and the frame endpoint: a playing deck's window has its frame and scroll bar stripped, its crop is
+measured, and `PrintWindow` frames reach the app with no mouse pointer in them. The rest still has to be
+checked on a Windows device (`sample-anim.pptx`: steps, After Previous, trigger, Morph, video, hidden
+slide, Prev, kill `POWERPNT.EXE` while live) — in particular the audio capture path.
 
 ## Build
 
@@ -32,7 +33,7 @@ diagnostics only. Parser: `src/main/slideshow/bridge-protocol.ts`; engine:
 
 | Request | Arguments | Reply (besides `id`, `ok`) |
 | --- | --- | --- |
-| `open` | `deckId`, `file`, `width`, `height` (px), `dpi` (96), `x`, `y` (px), `behind` (true) | `windowId` (HWND, decimal), `slides`, `audio` (`pipe`/`fallback`/`device`), `audioPipe`, `crop` (optional `[x,y,w,h]`, fractions of the window; only when an edge has to be cut) |
+| `open` | `deckId`, `file`, `width`, `height` (px), `dpi` (96), `x`, `y` (px), `behind` (true), `frameFps` (optional, default 15, clamped 1..30) | `windowId` (HWND, decimal), `slides`, `audio` (`pipe`/`fallback`/`device`), `audioPipe`, `crop` (optional `[x,y,w,h]`, fractions of the window; only when an edge has to be cut), `frames` (optional URL, see below) |
 | `next` / `prev` | `deckId` | none; position is reported as an event |
 | `goto` | `deckId`, `index` (0-based) | none |
 | `close` | `deckId` | none |
@@ -102,6 +103,45 @@ shrinks that child. The child's rect relative to the window is the crop; the rep
 part of the slide area from being cut. The app applies it exactly like the macOS title-bar crop
 (`slideshow:crop` + `cropStyle`), so a full-frame window never gets a crop. A failed measurement
 means "no crop", never the last one.
+
+## Frames for the app (no mouse pointer)
+
+The app cannot capture the show window itself: Chromium's Windows desktop capture composites the mouse
+pointer into the picture whenever the pointer is inside the captured window, and a slide show window
+cannot be parked off screen the way the web deck's window is (PowerPoint has to draw it). So the bridge
+captures **its own** window and serves the frames, and the renderer shows them instead of a desktop
+capture. `PrintWindow(hwnd, hdc, PW_RENDERFULLCONTENT)` asks the window to paint itself into our DIB; the
+pointer is never part of a window's painting, so it cannot appear in the frame. Measured on a 1920x1080
+window: 41.5 fps into a raw DIB, ~2.3 ms of PowerPoint CPU per grab.
+
+`open` replies `frames` with `http://127.0.0.1:<port>/stream?t=<token>` when the endpoint started, and
+omits the key when it did not. A missing `frames` is normal, never an error: the app keeps its desktop
+capture (and its pointer). macOS has no such endpoint and keeps `getDisplayMedia`.
+
+- **Loopback only, token on every URL.** The listener binds `127.0.0.1`, never `+` or `*`, and each URL
+  carries a random 16-byte token compared in constant time. Another program on the machine cannot read
+  the deck by guessing the port.
+- **One grab per tick, all clients get the same bytes.** The capture thread (`FrameServer.cs`) runs at
+  `frameFps` and publishes the latest JPEG; connected clients are fed from that one buffer, so the cost
+  does not grow with the number of output windows (capped at 8 clients).
+- **`/stream`** is `multipart/x-mixed-replace; boundary=frame`, one part per change. An `<img>` renders
+  this body and repaints on each part, so the renderer needs no frame parser, no `MessagePort` and no
+  canvas loop. `load` fires once, on the first part; that is the ready gate.
+- **`/frame.jpg`** is the latest frame as `image/jpeg`, so a reconnect can paint at once.
+- **Only changes are sent.** An unchanged slide produces a near-identical JPEG; the fingerprint check
+  in `SameAsLatest` drops it, so a static slide costs almost no bandwidth and no decode work.
+- **A static slide is not a stall.** The capture thread also pokes the window with `RedrawWindow`
+  each tick, because `PrintWindow` can otherwise return the previous composition and miss a transition
+  or an animation frame.
+- **Skipped, never black.** A failed grab (a minimized or destroyed window) skips the tick; the client
+  keeps showing the last frame it decoded.
+- **Frames are uncropped on purpose.** The endpoint serves the whole window; cutting the scroll bar
+  band and the letterbox stays the renderer's job (`crop`, above), one code path for both helpers.
+- **No `System.Drawing.Bitmap` round trip in the capture loop.** `FrameGrabber` keeps a reusable top-down
+  32bpp `CreateDIBSection` and only re-creates it when the window's size changes (the operator can
+  resize the show while it is live).
+
+`frames:grab`/`frames:start` failures are logged to stderr and never fail the `open`.
 
 ## PowerPoint ownership
 

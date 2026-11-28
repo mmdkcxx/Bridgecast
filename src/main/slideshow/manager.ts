@@ -148,6 +148,16 @@ export class SlideShowManager {
     return isCropRect(r) ? r : null
   }
 
+  /**
+   * The deck's pointer-free frame stream (Windows PrintWindow), null when the engine does not
+   * serve one — the app then captures the window itself and accepts the pointer in the picture.
+   */
+  frames(deckId: string): string | null {
+    const e = this.entries.get(deckId)
+    if (!e?.session || e.closing) return null
+    return this.engine.frameUrl?.(deckId) ?? e.session.frameUrl ?? null
+  }
+
   /** Opens the deck's working copy for editing in a normal window. */
   async edit(file: string): Promise<void> {
     await this.engine.edit(file)

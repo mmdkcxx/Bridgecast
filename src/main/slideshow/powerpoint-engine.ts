@@ -75,6 +75,26 @@ function cropOf(res: Record<string, unknown>): CropRect | undefined {
   return isCropRect(v) ? v : undefined
 }
 
+/**
+ * The frame stream URL the helper reported, when it is a loopback http URL. Anything else
+ * (another host, https, a file, a number) is refused: the renderer puts this in an <img>,
+ * and the only thing that may fetch it is this machine.
+ */
+function frameUrlOf(res: Record<string, unknown>): string | null {
+  const v = res.frames
+  if (typeof v !== 'string' || !v) return null
+  let url: URL
+  try {
+    url = new URL(v)
+  } catch {
+    return null
+  }
+  if (url.protocol !== 'http:') return null
+  if (url.hostname !== '127.0.0.1') return null
+  if (!url.port) return null
+  return url.toString()
+}
+
 interface PowerPointEngineOptions {
   exe: string
   spawn?: SpawnFn
@@ -131,6 +151,11 @@ export class PowerPointEngine implements SlideShowEngine {
   private volume = 1
   /** Live crop per deck, from the helper's `crop` events (a scroll bar appearing or going away). */
   private crops = new Map<string, CropRect>()
+  /**
+   * PrintWindow frame stream per deck, from the helper's `open` reply. A desktop capture
+   * draws the mouse pointer into the picture; these frames never contain it.
+   */
+  private frames = new Map<string, string>()
   private restoredAtStart = false
   /** Why the app cannot control the PowerPoint sound (copy for the operator), or null. */
   audioNote: string | null = null
@@ -224,6 +249,8 @@ export class PowerPointEngine implements SlideShowEngine {
     if (this.live === live) this.live = null
     this.audioPipe = null
     this.audioMode = 'none'
+    // The helper process is gone, and with it every frame endpoint it served.
+    this.frames.clear()
     this.reportAudio()
     if (startFailure) {
       console.error('[ppt-bridge] start failed:', reason)
@@ -330,20 +357,34 @@ export class PowerPointEngine implements SlideShowEngine {
     const crop = cropOf(res)
     if (crop) this.crops.set(deckId, crop)
     else this.crops.delete(deckId)
+    const frameUrl = frameUrlOf(res)
+    if (frameUrl) this.frames.set(deckId, frameUrl)
+    else this.frames.delete(deckId)
     return {
       deckId,
       windowId,
       ...(crop ? { crop } : {}),
+      ...(frameUrl ? { frameUrl } : {}),
       next: () => call('next', {}),
       prev: () => call('prev', {}),
       goto: (index) => call('goto', { index }),
-      close: () => call('close', {})
+      close: () => {
+        // The helper stops the endpoint as it closes the show; forget the URL either way so a
+        // renderer never reconnects to a port that is gone.
+        this.frames.delete(deckId)
+        return call('close', {})
+      }
     }
   }
 
   /** The deck's live crop; the helper updates it as the show's scroll bar appears or goes away. */
   crop(deckId: string): CropRect | null {
     return this.crops.get(deckId) ?? null
+  }
+
+  /** The deck's PrintWindow frame stream, null when the helper could not serve frames. */
+  frameUrl(deckId: string): string | null {
+    return this.frames.get(deckId) ?? null
   }
 
   /** Liveness check; an unanswered ping makes the manager fall back. Resolves at once when nothing runs. */

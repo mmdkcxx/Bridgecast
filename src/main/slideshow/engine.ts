@@ -20,6 +20,8 @@ export interface EngineSession {
   windowId: string
   /** The slide inside the captured window (macOS: title bar, Windows: a stray scroll bar); absent = whole window. */
   crop?: CropRect
+  /** A frame stream of the window without the mouse pointer; absent = capture the window instead. */
+  frameUrl?: string
   next(): Promise<void>
   prev(): Promise<void>
   goto(index: number): Promise<void>
@@ -39,4 +41,6 @@ export interface SlideShowEngine {
   shutdown(): Promise<void>
   /** The live crop of a deck's window, when the helper reports changes (the native bridge does). */
   crop?(deckId: string): CropRect | null
+  /** The deck's pointer-free frame stream, when the helper serves one (the Windows bridge does). */
+  frameUrl?(deckId: string): string | null
 }

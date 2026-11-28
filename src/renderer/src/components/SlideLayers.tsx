@@ -3,7 +3,7 @@ import type { OutputMedia } from '../model'
 import type { OutputAudio } from '../output-audio'
 import { layerFor, type LayerSpec } from './layers'
 import type { StreamSourceKind } from '../stream'
-import { StreamLayer } from './StreamLayer'
+import { NativeLayer } from './NativeLayer'
 import { PdfLayer } from './PdfLayer'
 import { syncMedia, type MediaSyncState } from '../media-sync'
 
@@ -397,7 +397,7 @@ export function SlideLayers({
           data-fit={l.spec?.fit}
         >
           {l.spec?.kind === 'stream' && l.spec.source && l.spec.deckId ? (
-            <StreamLayer
+            <NativeLayer
               source={l.spec.source}
               id={l.spec.deckId}
               poster={l.spec.poster ?? l.spec.url}
