@@ -12,6 +12,8 @@ Versions restart at 0.x because the app is in development.
 
 - macOS: when Microsoft PowerPoint is installed, Bridgecast uses it first to turn an imported PowerPoint file into a PDF, so fonts and layout match what the speaker made. Keynote and then LibreOffice are still used when PowerPoint is missing or fails. The first import asks for permission to control PowerPoint (System Settings > Privacy & Security > Automation), and PowerPoint asks once to grant access to its working folder (Library/Application Support/bridgecast/PowerPoint export): choose Select…, then Grant Access. It is still a Vector deck without animations. Not verified on a real Mac yet.
 
+- Windows: a Native PowerPoint slide show is no longer capped at 15 fps. The bridge grabs frames as fast as `PrintWindow` allows, about 36 fps at 1080p, instead of a fixed rate. Not 60 fps: the grab itself takes about 28 ms per frame.
+
 ### Fixed
 
 - Windows: the mouse pointer no longer appears in a Native PowerPoint slide show on the outputs or in the preview. The bridge now paints the show window into a bitmap itself (`PrintWindow`) and streams those frames to the app, instead of letting Chromium capture the screen; a pointer is never part of a window's own painting. This also keeps working when the pointer rests on the slide. macOS is unchanged and still captures the screen.

@@ -103,6 +103,12 @@ interface PowerPointEngineOptions {
   dpi?: () => number
   /** macOS: folder the helper copies each deck into before PowerPoint opens it (PowerPoint's sandbox asks once per folder). */
   workDir?: string
+  /**
+   * Windows: frame rate the helper captures the show at. 0 = as fast as a grab allows (PrintWindow
+   * + JPEG is ~28 ms at 1920x1080, i.e. ~36 fps). Left out on helpers without a frame endpoint
+   * (macOS, LibreOffice), which do not know the field.
+   */
+  frameFps?: number
   /** Called when the helper cannot start. */
   onStartFailure?: (message: string) => void
   /** Runs the one-shot `--restore-audio` of the helper (at engine start, after an abnormal exit). */
@@ -324,6 +330,7 @@ export class PowerPointEngine implements SlideShowEngine {
           x: 0,
           y: 0,
           behind: true,
+          ...(this.opts.frameFps === undefined ? {} : { frameFps: this.opts.frameFps }),
           ...(this.opts.workDir ? { workDir: this.opts.workDir } : {})
         },
         OPEN_MS

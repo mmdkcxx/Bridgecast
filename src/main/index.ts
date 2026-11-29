@@ -1680,6 +1680,10 @@ function createSlideShow(
             appPath: app.getAppPath()
           }),
           dpi: () => screen.getPrimaryDisplay().scaleFactor * 96,
+          // The Windows helper paints the show itself (no mouse pointer in the frame) and captures
+          // as fast as a grab allows: PrintWindow + JPEG is ~28 ms at 1920x1080, so ~36 fps, and
+          // the capture is the limiter rather than a rate in the settings.
+          ...(process.platform === 'win32' ? { frameFps: 0 } : {}),
           // macOS: PowerPoint opens decks from the folder it already has access to (import folder)
           workDir: join(app.getPath('userData'), 'PowerPoint export'),
           onStartFailure: (message) => {

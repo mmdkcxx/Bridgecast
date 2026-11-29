@@ -164,6 +164,23 @@ describe('PowerPointEngine', () => {
     await expect(engine.open('d1', 'f.pptx', canvas)).rejects.toMatchObject({ code: 'protocol' })
   })
 
+  it('asks the helper for an uncapped frame rate when the platform supports it', async () => {
+    make({ frameFps: 0 })
+    await engine.open('d1', 'f.pptx', canvas)
+    expect(child.written[0]).toMatchObject({ cmd: 'open', frameFps: 0 })
+  })
+
+  it('passes an explicit frameFps through', async () => {
+    make({ frameFps: 30 })
+    await engine.open('d1', 'f.pptx', canvas)
+    expect(child.written[0]).toMatchObject({ frameFps: 30 })
+  })
+
+  it('omits frameFps when the option is not set, so a helper that has no frames keeps its default', async () => {
+    await engine.open('d1', 'f.pptx', canvas)
+    expect(child.written[0]).not.toHaveProperty('frameFps')
+  })
+
   it('takes the crop of the open reply as an array of fractions', async () => {
     child.reply = openReply({ crop: [0, 0, 0.9911, 1] })
     const s = await engine.open('d1', 'f.pptx', canvas)
