@@ -414,9 +414,10 @@ namespace PptBridge
             // Frames for the renderer: a PrintWindow capture has no mouse pointer in it, which a
             // Chromium desktop capture always has. Started only once one grab proved it works, and
             // simply left out when it does not (the app then keeps its desktop capture).
+            // 0 means "as fast as the capture allows": the grab itself is the limiter (~36 fps at
+            // 1920x1080: 21 ms PrintWindow + 7 ms JPEG), so there is no ceiling to clamp to.
             int frameFps = (int)Io.Num(a, "frameFps", 15);
-            if (frameFps < 1) frameFps = 1;
-            if (frameFps > 30) frameFps = 30;
+            if (frameFps < 0) frameFps = 0;
             s.Frames = StartFrames(s.Hwnd, frameFps);
             if (s.Frames != null) res["frames"] = s.Frames.StreamUrl;
             return res;
@@ -429,7 +430,11 @@ namespace PptBridge
             try
             {
                 server = FrameServer.Start(hwnd, fps);
-                if (server != null) Io.Log("frames: serving " + server.StreamUrl + " at " + fps + " fps");
+                if (server != null)
+                {
+                    Io.Log("frames: serving " + server.StreamUrl + " at " +
+                        (fps > 0 ? fps + " fps" : "the capture's own pace"));
+                }
             }
             catch (Exception e)
             {

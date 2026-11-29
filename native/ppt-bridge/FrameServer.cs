@@ -122,7 +122,7 @@ namespace PptBridge
         /// </summary>
         void TickMain()
         {
-            int period = Math.Max(15, 1000 / Math.Max(1, fps));
+            int period = FramePacing.StreamPollMs(fps);
             redrawTimer = new Timer(_ =>
             {
                 if (stop.WaitOne(0)) return;
@@ -140,7 +140,6 @@ namespace PptBridge
             FrameGrabber grabber = null;
             try
             {
-                int period = Math.Max(10, 1000 / Math.Max(1, fps));
                 while (!stop.WaitOne(0))
                 {
                     var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -167,7 +166,9 @@ namespace PptBridge
                     catch (Exception e) { Io.Log("frames: grab: " + e.Message); }
 
                     int spent = (int)sw.ElapsedMilliseconds;
-                    if (spent < period) stop.WaitOne(period - spent);
+                    int wait = FramePacing.WaitMs(fps, spent, FramePacing.MinWaitMs);
+                    if (wait > 0) stop.WaitOne(wait);
+                    else Thread.Yield();
                 }
             }
             finally
@@ -300,7 +301,7 @@ namespace PptBridge
                         output.Write(part, 0, part.Length);
                         output.Flush();
                     }
-                    stop.WaitOne(Math.Max(10, 1000 / Math.Max(1, fps)));
+                    stop.WaitOne(FramePacing.StreamPollMs(fps));
                 }
             }
             catch (Exception)

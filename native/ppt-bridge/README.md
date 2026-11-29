@@ -33,7 +33,7 @@ diagnostics only. Parser: `src/main/slideshow/bridge-protocol.ts`; engine:
 
 | Request | Arguments | Reply (besides `id`, `ok`) |
 | --- | --- | --- |
-| `open` | `deckId`, `file`, `width`, `height` (px), `dpi` (96), `x`, `y` (px), `behind` (true), `frameFps` (optional, default 15, clamped 1..30) | `windowId` (HWND, decimal), `slides`, `audio` (`pipe`/`fallback`/`device`), `audioPipe`, `crop` (optional `[x,y,w,h]`, fractions of the window; only when an edge has to be cut), `frames` (optional URL, see below) |
+| `open` | `deckId`, `file`, `width`, `height` (px), `dpi` (96), `x`, `y` (px), `behind` (true), `frameFps` (optional, default 15; 0 = uncapped, the grab is the limiter, ~36 fps at 1080p) | `windowId` (HWND, decimal), `slides`, `audio` (`pipe`/`fallback`/`device`), `audioPipe`, `crop` (optional `[x,y,w,h]`, fractions of the window; only when an edge has to be cut), `frames` (optional URL, see below) |
 | `next` / `prev` | `deckId` | none; position is reported as an event |
 | `goto` | `deckId`, `index` (0-based) | none |
 | `close` | `deckId` | none |

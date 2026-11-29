@@ -14,5 +14,6 @@
     <Compile Include="..\Geometry.cs" Link="Geometry.cs" />
     <Compile Include="..\FrameProtocol.cs" Link="FrameProtocol.cs" />
     <Compile Include="..\FrameBody.cs" Link="FrameBody.cs" />
+    <Compile Include="..\FramePacing.cs" Link="FramePacing.cs" />
   </ItemGroup>
 </Project>
