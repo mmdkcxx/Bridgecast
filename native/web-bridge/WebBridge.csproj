@@ -22,10 +22,11 @@
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Drawing" />
   </ItemGroup>
-  <!-- ppt-bridge's audio capture is already process-agnostic (pid + pipe name): share it. -->
+  <!-- ppt-bridge's audio capture is already process-agnostic (pid + pipe name): share it. Native.cs needs RectD from Geometry.cs. -->
   <ItemGroup>
     <Compile Include="../ppt-bridge/Audio.cs" Link="Shared/Audio.cs" />
     <Compile Include="../ppt-bridge/PingPolicy.cs" Link="Shared/PingPolicy.cs" />
     <Compile Include="../ppt-bridge/Native.cs" Link="Shared/Native.cs" />
+    <Compile Include="../ppt-bridge/Geometry.cs" Link="Shared/Geometry.cs" />
   </ItemGroup>
 </Project>
